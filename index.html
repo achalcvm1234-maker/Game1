@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Zombie Shooter</title>
+
+<style>
+
+body{
+margin:0;
+font-family:Arial;
+background:#000;
+overflow:hidden;
+color:white;
+text-align:center;
+}
+
+h1{
+margin:10px;
+}
+
+canvas{
+background:radial-gradient(circle,#111,#000);
+border:3px solid #00ffcc;
+border-radius:10px;
+box-shadow:0 0 30px #00ffcc;
+cursor:crosshair;
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:50%;
+transform:translateX(-50%);
+display:flex;
+gap:20px;
+}
+
+.box{
+background:rgba(0,0,0,0.7);
+padding:10px 20px;
+border-radius:10px;
+border:1px solid #00ffcc;
+}
+
+#healthbar{
+width:200px;
+height:15px;
+background:#333;
+border-radius:10px;
+overflow:hidden;
+}
+
+#healthfill{
+height:100%;
+width:100%;
+background:red;
+}
+
+#gameOver{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+font-size:40px;
+display:none;
+color:red;
+}
+
+button{
+padding:12px 25px;
+border:none;
+background:#00ffcc;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>🧟 Ultimate Zombie Shooter</h1>
+
+<div id="ui">
+
+<div class="box">
+Score: <span id="score">0</span>
+</div>
+
+<div class="box">
+High Score: <span id="highscore">0</span>
+</div>
+
+<div class="box">
+<div id="healthbar">
+<div id="healthfill"></div>
+</div>
+</div>
+
+</div>
+
+<canvas id="game" width="900" height="550"></canvas>
+
+<div id="gameOver">
+Game Over<br><br>
+<button onclick="restart()">Restart</button>
+</div>
+
+<script>
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let player={x:450,y:275,size:20,speed:4};
+
+let zombies=[];
+let bullets=[];
+let particles=[];
+
+let keys={};
+
+let score=0;
+let highScore=localStorage.getItem("zombieHigh")||0;
+
+let health=100;
+let ammo=10;
+
+document.getElementById("highscore").innerText=highScore;
+
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+function spawnZombie(){
+
+let edge=Math.floor(Math.random()*4);
+
+let x,y;
+
+if(edge==0){x=0;y=Math.random()*canvas.height;}
+if(edge==1){x=canvas.width;y=Math.random()*canvas.height;}
+if(edge==2){x=Math.random()*canvas.width;y=0;}
+if(edge==3){x=Math.random()*canvas.width;y=canvas.height;}
+
+zombies.push({
+x:x,
+y:y,
+size:25,
+speed:1+Math.random()*2
+});
+
+}
+
+setInterval(spawnZombie,900);
+
+canvas.addEventListener("click",e=>{
+let rect=canvas.getBoundingClientRect();
+shoot(e.clientX-rect.left,e.clientY-rect.top);
+});
+
+canvas.addEventListener("touchstart",e=>{
+let rect=canvas.getBoundingClientRect();
+shoot(e.touches[0].clientX-rect.left,e.touches[0].clientY-rect.top);
+});
+
+function shoot(x,y){
+
+if(ammo<=0)return;
+
+ammo--;
+
+bullets.push({
+x:player.x,
+y:player.y,
+dx:(x-player.x)/10,
+dy:(y-player.y)/10
+});
+
+}
+
+setInterval(()=>{
+
+ammo=10;
+
+},2000);
+
+function movePlayer(){
+
+if(keys["w"]||keys["ArrowUp"])player.y-=player.speed;
+if(keys["s"]||keys["ArrowDown"])player.y+=player.speed;
+if(keys["a"]||keys["ArrowLeft"])player.x-=player.speed;
+if(keys["d"]||keys["ArrowRight"])player.x+=player.speed;
+
+}
+
+function drawPlayer(){
+
+ctx.beginPath();
+ctx.arc(player.x,player.y,player.size,0,Math.PI*2);
+ctx.fillStyle="#00ffcc";
+ctx.fill();
+
+}
+
+function updateZombies(){
+
+zombies.forEach((z,i)=>{
+
+let dx=player.x-z.x;
+let dy=player.y-z.y;
+
+z.x+=dx*0.01*z.speed;
+z.y+=dy*0.01*z.speed;
+
+ctx.beginPath();
+ctx.arc(z.x,z.y,z.size,0,Math.PI*2);
+ctx.fillStyle="lime";
+ctx.fill();
+
+let dist=Math.hypot(player.x-z.x,player.y-z.y);
+
+if(dist<30){
+
+health-=0.6;
+
+updateHealth();
+
+if(health<=0){
+
+gameOver();
+
+}
+
+}
+
+});
+
+}
+
+function updateBullets(){
+
+bullets.forEach((b,bi)=>{
+
+b.x+=b.dx;
+b.y+=b.dy;
+
+ctx.beginPath();
+ctx.arc(b.x,b.y,5,0,Math.PI*2);
+ctx.fillStyle="yellow";
+ctx.fill();
+
+zombies.forEach((z,zi)=>{
+
+let dist=Math.hypot(b.x-z.x,b.y-z.y);
+
+if(dist<z.size){
+
+createParticles(z.x,z.y);
+
+zombies.splice(zi,1);
+bullets.splice(bi,1);
+
+score++;
+
+document.getElementById("score").innerText=score;
+
+if(score>highScore){
+
+highScore=score;
+
+localStorage.setItem("zombieHigh",highScore);
+
+document.getElementById("highscore").innerText=highScore;
+
+}
+
+}
+
+});
+
+});
+
+}
+
+function createParticles(x,y){
+
+for(let i=0;i<12;i++){
+
+particles.push({
+x:x,
+y:y,
+dx:(Math.random()-0.5)*5,
+dy:(Math.random()-0.5)*5,
+life:30
+});
+
+}
+
+}
+
+function updateParticles(){
+
+particles.forEach((p,i)=>{
+
+p.x+=p.dx;
+p.y+=p.dy;
+
+p.life--;
+
+ctx.fillStyle="red";
+ctx.fillRect(p.x,p.y,3,3);
+
+if(p.life<=0)particles.splice(i,1);
+
+});
+
+}
+
+function updateHealth(){
+
+document.getElementById("healthfill").style.width=health+"%";
+
+}
+
+function gameOver(){
+
+document.getElementById("gameOver").style.display="block";
+
+running=false;
+
+}
+
+let running=true;
+
+function loop(){
+
+if(!running)return;
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+movePlayer();
+
+drawPlayer();
+
+updateZombies();
+
+updateBullets();
+
+updateParticles();
+
+requestAnimationFrame(loop);
+
+}
+
+loop();
+
+function restart(){
+
+score=0;
+
+health=100;
+
+zombies=[];
+
+bullets=[];
+
+particles=[];
+
+player.x=450;
+
+player.y=275;
+
+running=true;
+
+document.getElementById("score").innerText=score;
+
+updateHealth();
+
+document.getElementById("gameOver").style.display="none";
+
+loop();
+
+}
+
+</script>
+
+</body>
+</html>
